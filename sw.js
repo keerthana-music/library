@@ -24,6 +24,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;      // don't touch Drive/OAuth/etc.
+  if (url.pathname.includes('/swaralipi/')) return; // Swaralipi caches its own (large) typesetter
   e.respondWith(
     fetch(req)
       .then((r) => { const rc = r.clone(); caches.open(CACHE).then((c) => c.put(req, rc)); return r; })

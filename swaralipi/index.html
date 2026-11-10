@@ -1,0 +1,1313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swaralipi</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+Tamil:wght@500&family=Gentium+Book+Plus:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/stex/stex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="engine.js"></script>
+<style>
+:root {
+  --bg: #f3efe8; --panel: #fffdf9; --paper: #fffefb; --ink: #2b2620; --muted: #7a6f63; --faint: #b9ad9e;
+  --line: #e4ddd2; --accent: #9c3d2e; --accent-soft: #f6e6e1; --sel: #f5dccf;
+  --ok: #3d7a4f; --warn: #c06a12; --err: #b3261e; --pdfbg: #e6e0d7;
+  --swfont: "Gentium Book Plus", "Palatino", Georgia, serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.4 Inter, system-ui, sans-serif;
+  display: grid; grid-template-rows: auto minmax(0,1fr); height: 100vh; }
+button, select, input { font: inherit; color: var(--ink); }
+button, select { background: #fff; border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px; cursor: pointer; }
+button:hover, select:hover { border-color: #cbbfae; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+button.ghost:hover { background: #f1ebe2; color: var(--ink); }
+.spacer { flex: 1; }
+
+/* ---------- top bar ---------- */
+header { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line);
+  background: var(--panel); flex-wrap: wrap; position: relative; z-index: 5; }
+.brand { display: flex; align-items: baseline; gap: 8px; margin-right: 8px; }
+.brand .ta { font-family: "Noto Sans Tamil", sans-serif; color: var(--accent); font-size: 18px; }
+.brand .en { font-weight: 600; letter-spacing: .02em; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+.seg button { border: 0; border-radius: 0; padding: 5px 10px; background: transparent; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--accent); color: #fff; }
+.seg-label { color: var(--muted); font-size: 12.5px; margin-left: 6px; }
+#status { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; background: #eee8df; color: var(--muted); white-space: nowrap; }
+#status.ok { background: #e3efe6; color: var(--ok); } #status.busy { background: #f4ecd9; color: #8a6514; }
+#status.err { background: #f6e0dd; color: var(--err); }
+.menuwrap { position: relative; }
+.dropdown { position: absolute; right: 0; top: calc(100% + 6px); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: 0 10px 30px rgba(60,40,20,.15); padding: 6px; min-width: 240px; display: none; z-index: 20; }
+.dropdown.open { display: block; }
+.dropdown button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 7px 10px; border-radius: 6px; }
+.dropdown button:hover { background: #f4eee6; }
+.dropdown hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
+
+/* ---------- layout ---------- */
+main { display: grid; grid-template-columns: minmax(0,1fr) 0; min-height: 0; }
+main.preview { grid-template-columns: minmax(0,1fr) minmax(320px, 42%); }
+#center { overflow: auto; min-height: 0; position: relative; }
+#latexWrap { display: none; height: 100%; }
+main.latex #latexWrap { display: block; }
+main.latex #visual { display: none; }
+.CodeMirror { height: 100%; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 13.5px; background: var(--panel); }
+#visual { padding: 26px 24px 120px; }
+.paper { max-width: 1000px; margin: 0 auto; background: var(--paper); border: 1px solid var(--line);
+  border-radius: 14px; box-shadow: 0 1px 2px rgba(60,40,20,.06), 0 10px 30px rgba(60,40,20,.06); padding: 34px 44px 40px; }
+
+/* ---------- piece header ---------- */
+.hdr { display: grid; gap: 10px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.hdr input, .hdr select { border: 1px solid transparent; background: transparent; border-radius: 7px; padding: 5px 8px; }
+.hdr input:hover, .hdr select:hover { border-color: var(--line); }
+.hdr input:focus, .hdr select:focus { border-color: #cbbfae; background: #fff; outline: none; }
+#fTitle { font: 600 28px/1.2 Inter, sans-serif; text-align: center; width: 100%; }
+.hrow { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; align-items: center; }
+.fld { display: flex; align-items: center; gap: 4px; }
+.fld > span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.fld input { min-width: 0; }
+#fRagam, #fComposer { width: 230px; font-size: 16px; }
+#fNote { width: 210px; color: var(--muted); }
+#fAro, #fAvaro { width: 240px; font-family: "JetBrains Mono", monospace; font-size: 13px; }
+.prev { font-family: var(--swfont); font-size: 17px; min-width: 120px; }
+#fStruct { width: 90px; font-family: "JetBrains Mono", monospace; }
+.need { box-shadow: 0 0 0 2px #f3c9a4 inset; background: #fff8f0 !important; }
+.hint { text-align: center; color: var(--muted); padding: 30px 0 10px; }
+
+/* ---------- sahityam header ---------- */
+.sah { margin-top: 18px; padding: 14px 16px; background: #fbf7f0; border: 1px solid var(--line); border-radius: 10px; }
+.sah-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .06em; }
+.sah-part { display: grid; grid-template-columns: 140px 1fr; gap: 10px; margin: 6px 0; }
+.sah-part b { font-weight: 500; padding-top: 6px; }
+.sah-part textarea { font: italic 16px/1.5 var(--swfont); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px;
+  resize: vertical; background: #fff; min-height: 38px; }
+
+/* ---------- sections ---------- */
+.sec { margin-top: 26px; }
+.sec-head { display: flex; align-items: center; gap: 8px; }
+.sec-name { font: 600 18px Inter, sans-serif; border: 1px solid transparent; background: transparent; border-radius: 7px;
+  padding: 3px 6px; width: 260px; }
+.sec-name:hover { border-color: var(--line); } .sec-name:focus { border-color: #cbbfae; outline: none; background: #fff; }
+.sec-tal { color: var(--muted); font-size: 12.5px; }
+.sec-head .tools { opacity: 0; transition: opacity .15s; display: flex; gap: 2px; }
+.sec:hover .sec-head .tools, .sec:focus-within .sec-head .tools { opacity: 1; }
+.sec-head .tools button { padding: 2px 8px; font-size: 12.5px; }
+.sectal { display: flex; gap: 8px; align-items: center; margin: 6px 0 0 6px; font-size: 13px; color: var(--muted); }
+.sectal select, .sectal input { padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.sectal input { width: 80px; font-family: "JetBrains Mono", monospace; }
+.addline { margin: 8px 0 0 2px; display: flex; gap: 6px; }
+.addline button { font-size: 12.5px; padding: 3px 10px; color: var(--muted); border-style: dashed; background: transparent; }
+.addline button:hover { color: var(--accent); border-color: var(--accent); }
+#addSec { margin-top: 26px; width: 100%; padding: 12px; border-style: dashed; color: var(--muted); background: transparent; font-size: 14px; }
+#addSec:hover { color: var(--accent); border-color: var(--accent); }
+
+/* ---------- swaram lines (blocks) ---------- */
+.block { position: relative; margin-top: 10px; padding: 8px 10px 8px; border-radius: 10px; border: 1px solid transparent; outline: none; }
+.block:hover { border-color: #efe8dd; }
+.block.focus { border-color: #e2cfc2; background: #fffaf6; }
+.blabel { font: 12px Inter, sans-serif; color: var(--muted); border: 1px solid transparent; background: transparent;
+  border-radius: 5px; padding: 1px 4px; margin-bottom: 2px; width: 240px; }
+.blabel:focus { border-color: var(--line); outline: none; background: #fff; }
+.btools { position: absolute; right: 8px; top: -13px; display: none; gap: 2px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; padding: 2px; box-shadow: 0 2px 8px rgba(60,40,20,.08); z-index: 2; }
+.block:hover .btools, .block.focus .btools { display: flex; }
+.btools button { font-size: 12px; padding: 2px 8px; border: 0; background: transparent; }
+.btools button:hover { background: #f4eee6; }
+.avrow { display: grid; align-items: start; margin: 0 0 8px; }
+.cell { display: flex; align-items: flex-start; min-width: 0; min-height: 46px; padding: 0 3px; border-radius: 6px;
+  cursor: text; flex-wrap: nowrap; }
+.cell.empty { background: repeating-linear-gradient(90deg, transparent 0 3px, transparent 3px 6px);
+  box-shadow: inset 0 -1px 0 #efe7db; }
+.block.focus .cell.empty { box-shadow: inset 0 -1px 0 #e5d6c6; }
+.divd { text-align: center; color: var(--faint); font: 18px/46px var(--swfont); user-select: none; }
+.tk { display: inline-flex; flex-direction: column; align-items: stretch; position: relative; }
+.tk.gs { margin-left: 5px; } .cell > .tk:first-child, .cell > .caret:first-child + .tk { margin-left: 0; }
+.sw { position: relative; display: block; padding: 12px 2px 7px; font: 21px/22px var(--swfont); text-align: center;
+  border-radius: 3px; user-select: none; min-width: 12px; }
+.sw sub { font-size: 12px; line-height: 0; }
+.sp2 > .sw::before, .sp3 > .sw::before, .sp4 > .sw::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; }
+.sp2 > .sw::before { border-top: 1.6px solid var(--ink); }
+.sp4 > .sw::before { height: 5.5px; border-top: 1.6px solid var(--ink); border-bottom: 1.6px solid var(--ink); top: 4px; }
+.sp3 > .sw::before { height: 1.6px; background: repeating-linear-gradient(90deg, var(--ink) 0 7px, transparent 7px 9.5px,
+  var(--ink) 9.5px 11.5px, transparent 11.5px 14px); }
+.sw.o1::after, .sw.o-1::after { content: ""; position: absolute; left: 50%; width: 4.5px; height: 4.5px;
+  margin-left: -2.25px; border-radius: 50%; background: currentColor; }
+.sw.o1::after { top: 11px; } .sw.o-1::after { bottom: 3px; }
+.tk.hl > .sw { color: var(--accent); font-weight: 700; }
+.tk.sel > .sw { background: var(--sel); }
+.sw.rest { color: transparent; }
+.syl { display: block; font: italic 14px/18px var(--swfont); color: #6c6156; min-height: 20px; padding: 1px 2px 2px;
+  border-radius: 3px; cursor: text; white-space: nowrap; text-align: left; }
+.syl:hover { background: #f3ece2; }
+.syl.empty::before { content: "·"; color: #d8cfc2; }
+.caret { width: 0; align-self: stretch; position: relative; }
+.caret::after { content: ""; position: absolute; left: -1px; top: 10px; height: 28px; width: 2px; background: var(--accent);
+  animation: blink 1.05s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.short { font-size: 12px; color: var(--warn); text-align: right; padding-right: 4px; }
+.emptyblk { color: var(--faint); font-size: 12.5px; padding: 2px 4px 0; }
+
+/* ---------- context menu & syllable input ---------- */
+#ctx { position: fixed; z-index: 50; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 12px 34px rgba(60,40,20,.2); padding: 8px; display: none; min-width: 250px; font-size: 13px; }
+#ctx .row { display: flex; align-items: center; gap: 8px; padding: 4px 4px; }
+#ctx .row > span { width: 64px; color: var(--muted); font-size: 12px; }
+#ctx .seg button { padding: 3px 9px; font-size: 13px; }
+#ctx .item { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 8px; border-radius: 6px; }
+#ctx .item:hover { background: #f4eee6; }
+#ctx hr { border: 0; border-top: 1px solid var(--line); margin: 5px 2px; }
+#sylInput { position: fixed; z-index: 40; font: italic 15px var(--swfont); padding: 2px 5px; border: 1.5px solid var(--accent);
+  border-radius: 5px; background: #fff; outline: none; display: none; min-width: 60px; }
+
+/* ---------- preview ---------- */
+#right { min-height: 0; display: grid; grid-template-rows: auto minmax(0,1fr); background: var(--pdfbg); border-left: 1px solid var(--line); overflow: hidden; }
+.pdfbar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid #d9d2c6;
+  background: #efeae2; color: var(--muted); font-size: 12.5px; }
+.pdfbar button { padding: 2px 9px; }
+#pages { overflow: auto; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+#pages canvas { background: #fff; box-shadow: 0 1px 3px rgba(60,40,20,.18), 0 6px 20px rgba(60,40,20,.08); }
+#issues:empty { display: none; }
+#issues { font-size: 12.5px; background: #fbf3ea; border-bottom: 1px solid #ecdcc8; }
+.issue { padding: 5px 10px; color: var(--err); } .issue.beats { color: var(--warn); }
+
+/* ---------- help ---------- */
+dialog { border: 1px solid var(--line); border-radius: 12px; padding: 0; max-width: 660px; width: 92vw; color: var(--ink); background: var(--panel); }
+dialog::backdrop { background: rgba(40,30,20,.35); }
+.dlg-head { padding: 14px 18px; border-bottom: 1px solid var(--line); font-weight: 600; display: flex; align-items: center; }
+.dlg-body { padding: 6px 18px 16px; max-height: 70vh; overflow: auto; }
+.dlg-body h4 { margin: 14px 0 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.dlg-body table { border-collapse: collapse; width: 100%; }
+.dlg-body td { padding: 5px 8px; border-bottom: 1px solid #f1ebe2; vertical-align: top; }
+.dlg-body td:first-child { white-space: nowrap; width: 170px; }
+kbd { font: 11.5px "JetBrains Mono", monospace; background: #f1ebe2; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #2b2620; color: #fff; padding: 9px 16px;
+  border-radius: 9px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; max-width: 80vw; }
+#toast.show { opacity: .94; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="ta">ஸ்வரலிபி</span><span class="en">Swaralipi</span>
+    <span title="Test version: notations are saved in this browser only. See ⋯ → Help." style="font-size:11px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:5px;padding:1px 6px;margin-left:6px;cursor:help">TEST</span></div>
+  <select id="file" title="Open a notation"></select>
+  <button id="btnNew">New</button>
+  <button id="btnSave" title="Save in this browser (⌘S)">Save</button>
+  <button class="ghost" id="btnUndo" title="Undo (⌘Z)">↶</button>
+  <button class="ghost" id="btnRedo" title="Redo (⇧⌘Z)">↷</button>
+  <span class="seg-label">Typing speed</span>
+  <div class="seg" id="spd" title="Speed of the swarams you type next (Alt+1…4)">
+    <button data-sp="1" class="on">×1</button><button data-sp="2">×2</button><button data-sp="3">×3</button><button data-sp="4">×4</button>
+  </div>
+  <div class="spacer"></div>
+  <div class="seg" id="mode"><button data-mode="visual" class="on">Visual</button><button data-mode="latex">LaTeX</button></div>
+  <button id="btnPreview">Preview PDF</button>
+  <span id="status">Ready</span>
+  <div class="menuwrap">
+    <button id="btnMenu" title="More">⋯</button>
+    <div class="dropdown" id="menu">
+      <button data-m="sah">Build sāhityam header from the lines</button>
+      <button data-m="pdf">Download PDF</button>
+      <button data-m="tex">Download LaTeX (.tex)</button>
+      <button data-m="open">Open a .tex file from this computer…</button>
+      <hr>
+      <button data-m="del">Delete this notation from the browser</button>
+      <hr>
+      <button data-m="help">Help &amp; keys</button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section id="center">
+    <div id="visual">
+      <div class="paper">
+        <div class="hdr">
+          <input id="fTitle" placeholder="Title of the piece" autocomplete="off">
+          <div class="hrow">
+            <label class="fld"><span>Rāgam</span><input id="fRagam" list="dlRagas" placeholder="Choose or type" autocomplete="off"></label>
+            <label class="fld"><span>Note</span><input id="fNote" placeholder="e.g. janya of 15th mēḷa" autocomplete="off"></label>
+          </div>
+          <div class="hrow">
+            <label class="fld"><span>Ārō</span><input id="fAro" placeholder="ārōhaṇam: s r g m p d n s'" autocomplete="off"></label><span class="prev" id="pAro"></span>
+            <label class="fld"><span>Avarō</span><input id="fAvaro" placeholder="avarōhaṇam: s' n d p m g r s" autocomplete="off"></label><span class="prev" id="pAvaro"></span>
+          </div>
+          <div class="hrow">
+            <label class="fld"><span>Tāḷam</span><select id="fTalam"></select></label>
+            <label class="fld" title="Aṅga lengths in beats"><span>Structure</span><input id="fStruct" autocomplete="off"></label>
+            <label class="fld"><span>Kaḷai</span><select id="fKalai"><option value="1">1</option><option value="2">2</option></select></label>
+            <label class="fld"><span>Naḍai</span><select id="fNadai">
+              <option value="4">Catuśra (4)</option><option value="3">Tiśra (3)</option><option value="5">Khaṇḍa (5)</option>
+              <option value="7">Miśra (7)</option><option value="9">Saṅkīrṇa (9)</option></select></label>
+          </div>
+          <div class="hrow">
+            <label class="fld"><span>Composer</span><input id="fComposer" list="dlComposers" placeholder="Choose or type" autocomplete="off"></label>
+          </div>
+        </div>
+        <div id="sahBox"></div>
+        <div id="sections"></div>
+      </div>
+    </div>
+    <div id="latexWrap"><textarea id="latex"></textarea></div>
+  </section>
+  <section id="right">
+    <div class="pdfbar">
+      <button id="zoomOut">−</button><span id="zoomLbl">Fit</span><button id="zoomIn">+</button>
+      <div class="spacer"></div><span id="pageInfo"></span><button id="btnClosePrev" title="Close preview">✕</button>
+    </div>
+    <div style="display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0">
+      <div id="issues"></div>
+      <div id="pages"></div>
+    </div>
+  </section>
+</main>
+
+<datalist id="dlRagas"></datalist>
+<datalist id="dlComposers"></datalist>
+<datalist id="dlSecNames">
+  <option>Pallavi</option><option>Anupallavi</option><option>Charaṇam</option><option>Ciṭṭasvaram</option>
+  <option>Muktāyi svaram</option><option>Eṭṭugaḍa svaram</option><option>Madhyama kālam</option><option>Sāhitya svaram</option>
+  <option>Ālāpanai</option><option>Kalpana svaram</option>
+</datalist>
+
+<div id="ctx"></div>
+<input id="sylInput" autocomplete="off" spellcheck="false">
+<div id="toast"></div>
+
+<dialog id="help">
+  <div class="dlg-head">Help &amp; keys<div class="spacer"></div><button onclick="help.close()">Close</button></div>
+  <div class="dlg-body">
+    <h4>Getting started</h4>
+    <p>Fill in the title and rāgam, choose the tāḷam, then add sections. Click a swaram line and type.</p>
+    <h4>Typing swarams</h4>
+    <table>
+      <tr><td><kbd>s</kbd> <kbd>r</kbd> <kbd>g</kbd> <kbd>m</kbd> <kbd>p</kbd> <kbd>d</kbd> <kbd>n</kbd></td><td>Add a swaram (capitals work too). Beats and āvartanams fill in by themselves.</td></tr>
+      <tr><td><kbd>,</kbd> &nbsp; <kbd>;</kbd></td><td>Karvai of one, or two.</td></tr>
+      <tr><td><kbd>'</kbd> &nbsp; <kbd>.</kbd></td><td>Tāra (dot above) or mandra (dot below) for the swaram just typed.</td></tr>
+      <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td>Variant number for the swaram just typed (e.g. d₁).</td></tr>
+      <tr><td><kbd>-</kbd></td><td>A silent gap.</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>4</kbd></td><td>Typing speed ×1 to ×4 (also applies to a selection).</td></tr>
+      <tr><td><kbd>⌫</kbd> <kbd>←</kbd> <kbd>→</kbd></td><td>Delete and move. Hold <kbd>⇧</kbd> to select.</td></tr>
+      <tr><td><kbd>↵</kbd></td><td>Start a new swaram line below.</td></tr>
+      <tr><td><kbd>Tab</kbd></td><td>Jump into the sāhityam row (when the line has one).</td></tr>
+    </table>
+    <h4>Right-click a swaram or a selection</h4>
+    <p>Speed (×1 plain, ×2 one bar, ×3 dash-dot bar, ×4 double bar), tāra / madhya / mandra, variant, highlight (the colour for what changed from the previous sangati), insert karvai, delete.</p>
+    <h4>Sāhityam</h4>
+    <p>Click <b>+ Sāhityam</b> on a line, then click under a swaram and type a syllable. <kbd>Space</kbd> or <kbd>Tab</kbd> moves to the next swaram. End a syllable with <kbd>-</kbd> when the word continues (ni- dhi → nidhi) - the header builder uses this to join words.</p>
+    <h4>Other keys</h4>
+    <table>
+      <tr><td><kbd>⌘</kbd> <kbd>S</kbd></td><td>Save in this browser</td></tr>
+      <tr><td><kbd>⌘</kbd> <kbd>Z</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></td><td>Undo / redo</td></tr>
+      <tr><td><kbd>⌘</kbd> <kbd>C</kbd> / <kbd>⌘</kbd> <kbd>V</kbd></td><td>Copy / paste swarams</td></tr>
+    </table>
+    <h4>Where your notations are kept (test version)</h4>
+    <p>Save keeps the notation in this browser on this computer only. It is not in Drive or KeesApp yet, and clearing the browser's data removes it. To keep a copy or send it to someone, use ⋯ → <b>Download LaTeX (.tex)</b>; ⋯ → <b>Open a .tex file</b> brings it back. ⋯ → <b>Download PDF</b> gives the printable page.</p>
+    <p>The first preview on a computer downloads the typesetter (about 125 MB) and can take a minute; after that it is cached and each preview takes a few seconds.</p>
+    <h4>LaTeX mode</h4>
+    <p>The LaTeX tab shows the file behind the page. Edits there come back to the visual editor when you switch back, as long as they use Swaralipi's commands.</p>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+// =====================================================================
+// Data: talam structures for the vocabulary list (keys = list spelling)
+// =====================================================================
+const TALA_INFO = {
+  "Adi": { a: [4,2,2] }, "Adi (dEshAdi)": { a: [4,2,2] }, "Adi (tisra naDai)": { a: [4,2,2], n: 3 },
+  "aTa": { a: [5,5,2,2] }, "cempaTa (Adi)": { a: [4,2,2] }, "dhruva": { a: [4,2,4,4] }, "Eka": { a: [4] },
+  "jhampe": { a: [7,1,2] }, "khaNDa cApu": { a: [2,3] }, "khaNDa Eka": { a: [5] }, "khaNDa tripuTa": { a: [5,2,2] },
+  "maTya": { a: [4,2,4] }, "misra cApu": { a: [3,2,2] }, "rUpaka": { a: [2,4] }, "tAlamAlikA": { a: [4,2,2] },
+  "tisra Eka": { a: [3] }, "tripuTa": { a: [3,2,2] },
+};
+let TALA_LIST = Object.keys(TALA_INFO); // replaced by the server list when available
+
+// Harvard-Kyoto-ish list spelling -> readable diacritics
+function pretty(s) {
+  return s.split(" ").map(w => {
+    const core = w.replace(/^[^A-Za-z]+/, "");
+    const convert = /^[a-z]/.test(core) || /[a-z][A-Z]/.test(core);
+    if (!convert) return w;
+    let r = w.replace(/Sh/g, "ṣ").replace(/sh/g, "ś").replace(/zh/g, "ḻ").replace(/R/g, "ṛ")
+      .replace(/A/g, "ā").replace(/I/g, "ī").replace(/U/g, "ū").replace(/E/g, "ē").replace(/O/g, "ō")
+      .replace(/T/g, "ṭ").replace(/D/g, "ḍ").replace(/N/g, "ṇ").replace(/L/g, "ḷ").replace(/M/g, "ṃ").replace(/H/g, "ḥ");
+    return r.replace(/^([^A-Za-zāīūēōṛṣśṭḍṇḷ]*)(.)/, (m, p, c) => p + c.toUpperCase());
+  }).join(" ");
+}
+const NOTES = "srgmpdnSRGMPDN";
+const U = 12;                                   // time units per beat
+const dur = t => U / t.sp;
+let uid = 0; const newId = p => p + (++uid);
+
+// =====================================================================
+// Document model
+// =====================================================================
+function newDoc() {
+  return { title: "", ragam: "", note: "", aro: "", avaro: "", composer: "",
+    talam: { name: "", angas: [4,2,2], kalai: 1, nadai: 4 }, header: null, sections: [] };
+}
+const newBlock = () => ({ id: newId("b"), label: null, sahitya: false, tokens: [] });
+const newSection = name => ({ id: newId("s"), name, talam: null, blocks: [newBlock()] });
+const tok = (n, sp, extra) => Object.assign({ n, v: "", o: 0, sp, hl: false, syl: "" }, extra || {});
+const talamOf = sec => sec.talam || doc.talam;
+const beatsOf = t => t.angas.reduce((a, b) => a + b, 0) * t.kalai;
+
+let doc = newDoc();
+let st = { focus: null, speed: 1, mode: "visual", preview: false };  // focus: {sid,bid,caret,anchor}
+let currentName = null, dirty = false, clipboard = [];
+let hist = [], fut = [], lastKey = null, lastTime = 0;
+
+function findSec(sid) { return doc.sections.find(s => s.id === sid); }
+function findBlk(sid, bid) { const s = findSec(sid); return s && s.blocks.find(b => b.id === bid); }
+
+function change(key) {          // call BEFORE mutating
+  const now = Date.now();
+  if (!(key && key === lastKey && now - lastTime < 1200)) {
+    hist.push(JSON.stringify(doc)); if (hist.length > 300) hist.shift(); fut = [];
+  }
+  lastKey = key; lastTime = now; dirty = true; setTitle(); scheduleCompile();
+}
+function undo() { if (!hist.length) return; fut.push(JSON.stringify(doc)); doc = JSON.parse(hist.pop()); lastKey = null; afterHistory(); }
+function redo() { if (!fut.length) return; hist.push(JSON.stringify(doc)); doc = JSON.parse(fut.pop()); lastKey = null; afterHistory(); }
+function afterHistory() {
+  dirty = true; setTitle();
+  if (st.focus) { const b = findBlk(st.focus.sid, st.focus.bid);
+    if (!b) st.focus = null; else { st.focus.caret = Math.min(st.focus.caret, b.tokens.length); st.focus.anchor = null; } }
+  renderAll(); scheduleCompile();
+}
+
+// =====================================================================
+// Layout: tokens flow into beats and āvartanams
+// =====================================================================
+function layoutBlock(blk, tal) {
+  const nb = beatsOf(tal), rowU = nb * U;
+  const starts = []; let u = 0;
+  blk.tokens.forEach(t => { starts.push(u); u += dur(t); });
+  return { nb, rowU, starts, total: u };
+}
+
+// =====================================================================
+// Rendering
+// =====================================================================
+const $ = s => document.querySelector(s);
+const escH = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function swHTML(t) {
+  if (t.n === ",") return ",";
+  if (t.n === "-") return "&nbsp;";
+  return escH(t.n) + (t.v ? `<sub>${t.v}</sub>` : "");
+}
+
+function renderBlock(sec, blk) {
+  const tal = talamOf(sec);
+  const L = layoutBlock(blk, tal);
+  const f = st.focus && st.focus.bid === blk.id ? st.focus : null;
+  const n = blk.tokens.length;
+  let selA = -1, selB = -1;
+  if (f && f.anchor != null && f.anchor !== f.caret) { selA = Math.min(f.anchor, f.caret); selB = Math.max(f.anchor, f.caret); }
+  const endCell = Math.floor(L.total / U);
+  const usedCells = Math.ceil(L.total / U);
+  let nrows = Math.max(1, Math.ceil(usedCells / L.nb));
+  if (f && f.caret === n) nrows = Math.max(nrows, Math.floor(endCell / L.nb) + 1);
+  // cell -> token indices
+  const byCell = {};
+  blk.tokens.forEach((t, i) => { const c = Math.floor(L.starts[i] / U); (byCell[c] = byCell[c] || []).push(i); });
+  const cols = [];
+  tal.angas.forEach(a => { for (let k = 0; k < a * tal.kalai; k++) cols.push("minmax(0,1fr)"); cols.push("20px"); });
+  let h = `<div class="block${f ? " focus" : ""}" tabindex="0" data-sid="${sec.id}" data-bid="${blk.id}">`;
+  h += `<div class="btools">
+      <button data-act="syl">${blk.sahitya ? "− Sāhityam" : "+ Sāhityam"}</button>
+      <button data-act="label">${blk.label == null ? "+ Label" : "− Label"}</button>
+      <button data-act="dup" title="Duplicate this line (for the next sangati)">Duplicate</button>
+      <button data-act="up" title="Move up">↑</button><button data-act="down" title="Move down">↓</button>
+      <button data-act="del" title="Delete this line">✕</button></div>`;
+  if (blk.label != null) h += `<input class="blabel" value="${escH(blk.label)}" placeholder="Label, e.g. Sangati 2">`;
+  for (let r = 0; r < nrows; r++) {
+    h += `<div class="avrow" style="grid-template-columns:${cols.join(" ")}">`;
+    let c = 0;
+    tal.angas.forEach((a, ai) => {
+      for (let k = 0; k < a * tal.kalai; k++, c++) {
+        const g = r * L.nb + c;
+        const ids = byCell[g] || [];
+        let inner = "";
+        ids.forEach((i, j) => {
+          const t = blk.tokens[i], prev = j > 0 ? blk.tokens[ids[j - 1]] : null;
+          const gs = prev && prev.sp !== t.sp ? " gs" : "";
+          if (f && f.caret === i) inner += `<span class="caret"></span>`;
+          const oc = t.o === 1 ? " o1" : t.o === -1 ? " o-1" : "";
+          inner += `<span class="tk sp${t.sp}${gs}${t.hl ? " hl" : ""}${i >= selA && i < selB ? " sel" : ""}" data-i="${i}">` +
+            `<span class="sw${oc}${t.n === "-" ? " rest" : ""}">${swHTML(t)}</span>` +
+            (blk.sahitya ? `<span class="syl${t.syl ? "" : " empty"}" data-i="${i}">${escH(t.syl)}</span>` : "") + `</span>`;
+        });
+        if (f && f.caret === n && g === endCell) inner += `<span class="caret"></span>`;
+        h += `<div class="cell${ids.length ? "" : " empty"}" data-g="${g}">${inner}</div>`;
+      }
+      h += `<div class="divd">${ai === tal.angas.length - 1 ? "‖" : "|"}</div>`;
+    });
+    h += `</div>`;
+  }
+  if (!n && !f) h += `<div class="emptyblk">Click here and type swarams</div>`;
+  const rem = L.total % L.rowU;
+  if (!f && n && rem) h += `<div class="short">ends ${fmtBeats((L.rowU - rem) / U)} short of a full āvartanam</div>`;
+  return h + `</div>`;
+}
+const fmtBeats = b => (Number.isInteger(b) ? b : b.toFixed(2).replace(/0$/, "")) + (b === 1 ? " beat" : " beats");
+
+function talOptions(selName) {
+  let h = `<option value="">Choose tāḷam…</option>`;
+  let matched = false;
+  TALA_LIST.forEach(k => { const p = pretty(k); const sel = p === selName; matched = matched || sel;
+    h += `<option value="${escH(k)}"${sel ? " selected" : ""}>${escH(p)}</option>`; });
+  h += `<option value="__custom"${!matched && selName ? " selected" : ""}>Other…</option>`;
+  return h;
+}
+const structStr = t => t.angas.join("+");
+
+function renderSections() {
+  const box = $("#sections");
+  if (!doc.talam.name) {
+    box.innerHTML = `<div class="hint">Choose a tāḷam above to start adding sections.</div>`;
+    return;
+  }
+  let h = "";
+  doc.sections.forEach((sec, si) => {
+    const tal = talamOf(sec);
+    h += `<div class="sec" data-sid="${sec.id}"><div class="sec-head">
+      <input class="sec-name" list="dlSecNames" value="${escH(sec.name)}" placeholder="Section name">
+      <span class="sec-tal">${escH(tal.name)} · ${structStr(tal)}${tal.kalai > 1 ? " ×2 kaḷai" : ""}</span>
+      <div class="tools">
+        <button class="ghost" data-sact="tal" title="Give this section its own tāḷam (tāḷamālikā)">${sec.talam ? "Use main tāḷam" : "Own tāḷam"}</button>
+        <button class="ghost" data-sact="up">↑</button><button class="ghost" data-sact="down">↓</button>
+        <button class="ghost" data-sact="del" title="Delete section">✕</button></div></div>`;
+    if (sec.talam) h += `<div class="sectal">Tāḷam <select data-stal="name">${talOptions(sec.talam.name)}</select>
+        Structure <input data-stal="struct" value="${structStr(sec.talam)}"> Kaḷai
+        <select data-stal="kalai"><option${sec.talam.kalai == 1 ? " selected" : ""}>1</option><option${sec.talam.kalai == 2 ? " selected" : ""}>2</option></select></div>`;
+    sec.blocks.forEach(b => h += renderBlock(sec, b));
+    h += `<div class="addline"><button data-sact="addline">+ Swaram line</button></div></div>`;
+  });
+  h += `<button id="addSec">+ Section</button>`;
+  box.innerHTML = h;
+  refocus();
+}
+
+function refocus() {
+  if (!st.focus) return;
+  const a = document.activeElement;
+  if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT") && a.id !== "sylInput") return;
+  const el = document.querySelector(`.block[data-bid="${st.focus.bid}"]`);
+  if (el && document.activeElement !== el) el.focus({ preventScroll: true });
+  const c = el && el.querySelector(".caret");
+  if (c) { const r = c.getBoundingClientRect(), cr = $("#center").getBoundingClientRect();
+    if (r.bottom > cr.bottom - 30 || r.top < cr.top + 10) c.scrollIntoView({ block: "center" }); }
+}
+
+function renderHeader() {
+  $("#fTitle").value = doc.title; $("#fRagam").value = doc.ragam; $("#fNote").value = doc.note;
+  $("#fAro").value = doc.aro; $("#fAvaro").value = doc.avaro; $("#fComposer").value = doc.composer;
+  $("#fTalam").innerHTML = talOptions(doc.talam.name);
+  $("#fStruct").value = structStr(doc.talam); $("#fKalai").value = doc.talam.kalai; $("#fNadai").value = doc.talam.nadai;
+  $("#pAro").innerHTML = inlineSw(doc.aro); $("#pAvaro").innerHTML = inlineSw(doc.avaro);
+  $("#fTitle").classList.toggle("need", !doc.title);
+  $("#fRagam").classList.toggle("need", !!doc.title && !doc.ragam);
+  $("#fTalam").classList.toggle("need", !!doc.title && !!doc.ragam && !doc.talam.name);
+}
+function inlineSw(s) {
+  const toks = parseCell(s.replace(/\s+/g, ""), 1);
+  return toks.map(t => `<span class="tk"><span class="sw${t.o === 1 ? " o1" : t.o === -1 ? " o-1" : ""}" style="padding:9px 1px 7px;font-size:17px;display:inline-block">${swHTML(t)}</span></span>`).join(" ");
+}
+
+function renderSah() {
+  const box = $("#sahBox");
+  if (!doc.header) { box.innerHTML = ""; return; }
+  let h = `<div class="sah"><div class="sah-head">Sāhityam<div class="spacer"></div>
+    <button class="ghost" data-sah="rebuild">Rebuild from lines</button><button class="ghost" data-sah="remove">Remove</button></div>`;
+  doc.header.forEach((p, i) => {
+    h += `<div class="sah-part"><b>${escH(p.section)}</b><textarea data-sahi="${i}" rows="${Math.max(1, p.text.split("\n").length)}">${escH(p.text)}</textarea></div>`;
+  });
+  box.innerHTML = h + `</div>`;
+}
+
+function renderAll() { renderHeader(); renderSah(); renderSections(); }
+
+function setTitle() { document.title = (dirty ? "• " : "") + (currentName || doc.title || "untitled") + " - Swaralipi"; }
+function setStatus(text, cls) { const s = $("#status"); s.textContent = text; s.className = cls || ""; }
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.tm); toast.tm = setTimeout(() => t.classList.remove("show"), 2600); }
+
+// =====================================================================
+// Header field events
+// =====================================================================
+const cleanSw = s => s.replace(/[^srgmpdnSRGMPDN0-9'., ,;-]/g, "");
+[["#fTitle", "title"], ["#fRagam", "ragam"], ["#fNote", "note"], ["#fComposer", "composer"], ["#fAro", "aro"], ["#fAvaro", "avaro"]]
+  .forEach(([sel, key]) => $(sel).addEventListener("input", e => {
+    change("hdr:" + key);
+    let v = e.target.value;
+    if (key === "aro" || key === "avaro") { v = cleanSw(v); if (v !== e.target.value) e.target.value = v; }
+    doc[key] = v;
+    if (key === "aro") $("#pAro").innerHTML = inlineSw(v);
+    if (key === "avaro") $("#pAvaro").innerHTML = inlineSw(v);
+    const hadTalam = !!doc.talam.name;
+    renderHeaderHints();
+    if (!hadTalam) renderSections();
+  }));
+// prettify ragam / composer chosen from list
+["#fRagam", "#fComposer"].forEach(sel => $(sel).addEventListener("change", e => {
+  const p = pretty(e.target.value); if (p !== e.target.value) { e.target.value = p; doc[sel === "#fRagam" ? "ragam" : "composer"] = p; }
+}));
+function renderHeaderHints() {
+  $("#fTitle").classList.toggle("need", !doc.title);
+  $("#fRagam").classList.toggle("need", !!doc.title && !doc.ragam);
+  $("#fTalam").classList.toggle("need", !!doc.title && !!doc.ragam && !doc.talam.name);
+}
+function applyTalamChoice(target, key) {
+  if (key === "__custom") { target.name = target.name && !TALA_LIST.some(k => pretty(k) === target.name) ? target.name : (prompt("Name of the tāḷam:", "") || "Custom"); return; }
+  if (!key) { target.name = ""; return; }
+  const info = TALA_INFO[key] || { a: [4,2,2] };
+  target.name = pretty(key); target.angas = info.a.slice(); if (info.n) target.nadai = info.n;
+}
+$("#fTalam").addEventListener("change", e => {
+  change(); const firstTime = !doc.talam.name;
+  applyTalamChoice(doc.talam, e.target.value);
+  if (firstTime && doc.talam.name && !doc.sections.length) doc.sections.push(newSection("Pallavi"));
+  renderHeader(); renderSections();
+});
+$("#fStruct").addEventListener("change", e => {
+  const a = (e.target.value.match(/\d+/g) || []).map(Number).filter(x => x > 0);
+  if (!a.length) { e.target.value = structStr(doc.talam); return; }
+  change(); doc.talam.angas = a; renderHeader(); renderSections();
+});
+$("#fKalai").addEventListener("change", e => { change(); doc.talam.kalai = +e.target.value; renderSections(); });
+$("#fNadai").addEventListener("change", e => { change(); doc.talam.nadai = +e.target.value; });
+
+// =====================================================================
+// Sections area events
+// =====================================================================
+const secBox = $("#sections");
+secBox.addEventListener("input", e => {
+  const secEl = e.target.closest(".sec"); if (!secEl) return;
+  const sec = findSec(secEl.dataset.sid);
+  if (e.target.classList.contains("sec-name")) { change("sname:" + sec.id); sec.name = e.target.value; }
+  if (e.target.classList.contains("blabel")) {
+    const b = findBlk(sec.id, e.target.closest(".block").dataset.bid); change("blabel:" + b.id); b.label = e.target.value;
+  }
+});
+secBox.addEventListener("change", e => {
+  const secEl = e.target.closest(".sec"); if (!secEl || !e.target.dataset.stal) return;
+  const sec = findSec(secEl.dataset.sid); change();
+  const k = e.target.dataset.stal;
+  if (k === "name") applyTalamChoice(sec.talam, e.target.value);
+  if (k === "struct") { const a = (e.target.value.match(/\d+/g) || []).map(Number).filter(x => x > 0); if (a.length) sec.talam.angas = a; }
+  if (k === "kalai") sec.talam.kalai = +e.target.value;
+  renderSections();
+});
+secBox.addEventListener("click", e => {
+  if (e.target.id === "addSec") return addSection();
+  const btn = e.target.closest("button"); if (!btn) return;
+  const secEl = btn.closest(".sec"); if (!secEl) return;
+  const sec = findSec(secEl.dataset.sid), si = doc.sections.indexOf(sec);
+  if (btn.dataset.sact) {
+    const a = btn.dataset.sact;
+    if (a === "addline") { change(); const b = newBlock(); sec.blocks.push(b); focusBlock(sec.id, b.id, 0); }
+    if (a === "tal") { change(); sec.talam = sec.talam ? null : JSON.parse(JSON.stringify(doc.talam)); }
+    if (a === "up" && si > 0) { change(); doc.sections.splice(si - 1, 0, doc.sections.splice(si, 1)[0]); }
+    if (a === "down" && si < doc.sections.length - 1) { change(); doc.sections.splice(si + 1, 0, doc.sections.splice(si, 1)[0]); }
+    if (a === "del" && confirm(`Delete the section “${sec.name}”?`)) { change(); doc.sections.splice(si, 1); if (st.focus && st.focus.sid === sec.id) st.focus = null; }
+    return renderSections();
+  }
+  if (btn.dataset.act) {
+    const blkEl = btn.closest(".block"), blk = findBlk(sec.id, blkEl.dataset.bid), bi = sec.blocks.indexOf(blk);
+    const a = btn.dataset.act; change();
+    if (a === "syl") blk.sahitya = !blk.sahitya;
+    if (a === "label") blk.label = blk.label == null ? defaultLabel(sec, bi) : null;
+    if (a === "dup") {
+      const c = JSON.parse(JSON.stringify(blk)); c.id = newId("b");
+      if (c.label != null) c.label = nextLabel(c.label);
+      sec.blocks.splice(bi + 1, 0, c); st.focus = { sid: sec.id, bid: c.id, caret: c.tokens.length, anchor: null };
+    }
+    if (a === "up" && bi > 0) sec.blocks.splice(bi - 1, 0, sec.blocks.splice(bi, 1)[0]);
+    if (a === "down" && bi < sec.blocks.length - 1) sec.blocks.splice(bi + 1, 0, sec.blocks.splice(bi, 1)[0]);
+    if (a === "del") { sec.blocks.splice(bi, 1); if (st.focus && st.focus.bid === blk.id) st.focus = null; }
+    renderSections();
+    if (a === "label" && blk.label != null) { const inp = document.querySelector(`.block[data-bid="${blk.id}"] .blabel`); if (inp) { inp.focus(); inp.select(); } }
+  }
+});
+function defaultLabel(sec, bi) { return "Sangati " + (bi + 1); }
+function nextLabel(l) { const m = l.match(/^(.*?)(\d+)\s*$/); return m ? m[1] + (+m[2] + 1) : l; }
+function addSection() {
+  const names = ["Pallavi", "Anupallavi", "Charaṇam"];
+  const used = doc.sections.map(s => s.name);
+  const name = names.find(n => !used.includes(n)) || "Charaṇam " + (doc.sections.length - 1);
+  change(); const s = newSection(name); doc.sections.push(s);
+  focusBlock(s.id, s.blocks[0].id, 0);
+}
+function focusBlock(sid, bid, caret) { st.focus = { sid, bid, caret, anchor: null }; renderSections(); }
+
+// ---------- mouse: caret, selection ----------
+let dragging = false;
+function posFromEvent(e, blkEl, blk) {
+  const tk = e.target.closest(".tk");
+  if (tk && blkEl.contains(tk)) {
+    const i = +tk.dataset.i, r = tk.getBoundingClientRect();
+    return e.clientX > r.left + r.width / 2 ? i + 1 : i;
+  }
+  const cell = e.target.closest(".cell");
+  if (cell) {
+    const g = +cell.dataset.g, sec = findSec(blkEl.dataset.sid);
+    const L = layoutBlock(blk, talamOf(sec));
+    const idx = L.starts.findIndex(u => Math.floor(u / U) >= g);
+    return idx === -1 ? blk.tokens.length : idx;
+  }
+  return null;
+}
+secBox.addEventListener("mousedown", e => {
+  if (e.button !== 0) return;
+  const blkEl = e.target.closest(".block"); if (!blkEl) return;
+  if (e.target.closest("button, input, .btools")) return;
+  const blk = findBlk(blkEl.dataset.sid, blkEl.dataset.bid);
+  if (e.target.classList.contains("syl")) { e.preventDefault(); return openSyl(blkEl.dataset.sid, blk.id, +e.target.dataset.i); }
+  e.preventDefault();
+  const ae = document.activeElement;
+  if (ae && ae !== blkEl && ae !== document.body && ae.id !== "sylInput") ae.blur();
+  let p = posFromEvent(e, blkEl, blk); if (p == null) p = blk.tokens.length;
+  const same = st.focus && st.focus.bid === blk.id;
+  if (e.shiftKey && same) { if (st.focus.anchor == null) st.focus.anchor = st.focus.caret; st.focus.caret = p; }
+  else st.focus = { sid: blkEl.dataset.sid, bid: blk.id, caret: p, anchor: p };
+  syncSpeedFromCaret(); dragging = true; renderSections();
+});
+window.addEventListener("mousemove", e => {
+  if (!dragging || !st.focus || !(e.buttons & 1)) return;
+  const blkEl = document.querySelector(`.block[data-bid="${st.focus.bid}"]`);
+  if (!blkEl || !blkEl.contains(e.target)) return;
+  const p = posFromEvent(e, blkEl, findBlk(st.focus.sid, st.focus.bid));
+  if (p != null && p !== st.focus.caret) { st.focus.caret = p; renderSections(); }
+});
+window.addEventListener("mouseup", () => { dragging = false; if (st.focus && st.focus.anchor === st.focus.caret) st.focus.anchor = null; });
+
+// ---------- keyboard on a swaram line ----------
+function selRange() {
+  const f = st.focus; if (!f || f.anchor == null || f.anchor === f.caret) return null;
+  return [Math.min(f.anchor, f.caret), Math.max(f.anchor, f.caret)];
+}
+function deleteSel(blk) { const r = selRange(); if (!r) return false; blk.tokens.splice(r[0], r[1] - r[0]); st.focus.caret = r[0]; st.focus.anchor = null; return true; }
+function insertTokens(blk, toks) {
+  deleteSel(blk); blk.tokens.splice(st.focus.caret, 0, ...toks); st.focus.caret += toks.length; st.focus.anchor = null;
+}
+function syncSpeedFromCaret() {
+  const f = st.focus; if (!f) return; const blk = findBlk(f.sid, f.bid); if (!blk) return;
+  const t = blk.tokens[f.caret - 1] || blk.tokens[f.caret]; if (t) setSpeedUI(t.sp);
+}
+function setSpeedUI(sp) { st.speed = sp; document.querySelectorAll("#spd button").forEach(b => b.classList.toggle("on", +b.dataset.sp === sp)); }
+
+secBox.addEventListener("keydown", e => {
+  const blkEl = e.target.closest(".block");
+  if (!blkEl || e.target !== blkEl || !st.focus || st.focus.bid !== blkEl.dataset.bid) return;
+  const f = st.focus, sec = findSec(f.sid), blk = findBlk(f.sid, f.bid), n = blk.tokens.length;
+  const k = e.key, mod = e.metaKey || e.ctrlKey;
+  const prev = blk.tokens[f.caret - 1];
+  const handled = () => { e.preventDefault(); renderSections(); };
+  if (mod && (k === "z" || k === "Z")) { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
+  if (mod && k === "y") { e.preventDefault(); return redo(); }
+  if (mod && k === "a") { f.anchor = 0; f.caret = n; return handled(); }
+  if (mod && (k === "c" || k === "x")) {
+    const r = selRange(); if (!r) return; e.preventDefault();
+    clipboard = JSON.parse(JSON.stringify(blk.tokens.slice(r[0], r[1])));
+    if (k === "x") { change(); deleteSel(blk); renderSections(); } return;
+  }
+  if (mod && k === "v") { if (!clipboard.length) return; change(); insertTokens(blk, JSON.parse(JSON.stringify(clipboard))); return handled(); }
+  if (mod) return;
+  if (e.altKey && /^Digit[1-4]$/.test(e.code)) {
+    const sp = +e.code.slice(5); setSpeedUI(sp);
+    const r = selRange(); if (r) { change(); for (let i = r[0]; i < r[1]; i++) blk.tokens[i].sp = sp; f.caret = r[1]; f.anchor = null; }
+    return handled();
+  }
+  if (NOTES.includes(k) && k.length === 1) { change("type:" + blk.id); insertTokens(blk, [tok(k, st.speed)]); return handled(); }
+  if (k === ",") { change("type:" + blk.id); insertTokens(blk, [tok(",", st.speed)]); return handled(); }
+  if (k === ";") { change("type:" + blk.id); insertTokens(blk, [tok(",", st.speed), tok(",", st.speed)]); return handled(); }
+  if (k === "-") { change("type:" + blk.id); insertTokens(blk, [tok("-", st.speed)]); return handled(); }
+  if (k === "'" || k === ".") {
+    const o = k === "'" ? 1 : -1, r = selRange();
+    const targets = r ? blk.tokens.slice(r[0], r[1]) : prev ? [prev] : [];
+    if (!targets.length) return; change();
+    targets.forEach(t => { if (NOTES.includes(t.n)) t.o = t.o === o ? 0 : o; }); return handled();
+  }
+  if (/^[0-3]$/.test(k)) { if (!prev || !NOTES.includes(prev.n)) return; change(); prev.v = k === "0" ? "" : k; return handled(); }
+  if (k === "Backspace") { change("del:" + blk.id); if (!deleteSel(blk) && f.caret > 0) { blk.tokens.splice(f.caret - 1, 1); f.caret--; } return handled(); }
+  if (k === "Delete") { change("del:" + blk.id); if (!deleteSel(blk) && f.caret < n) blk.tokens.splice(f.caret, 1); return handled(); }
+  if (k === "ArrowLeft" || k === "ArrowRight" || k === "Home" || k === "End") {
+    const r = selRange();
+    let c = k === "Home" ? 0 : k === "End" ? n : f.caret + (k === "ArrowLeft" ? -1 : 1);
+    if (!e.shiftKey && r && (k === "ArrowLeft" || k === "ArrowRight")) c = k === "ArrowLeft" ? r[0] : r[1];
+    c = Math.max(0, Math.min(n, c));
+    if (e.shiftKey) { if (f.anchor == null) f.anchor = f.caret; } else f.anchor = null;
+    f.caret = c; syncSpeedFromCaret(); return handled();
+  }
+  if (k === "ArrowUp" || k === "ArrowDown") {
+    const L = layoutBlock(blk, talamOf(sec));
+    const curU = f.caret < n ? L.starts[f.caret] : L.total;
+    const target = curU + (k === "ArrowUp" ? -L.rowU : L.rowU);
+    if (target < 0 || target > L.total) return moveBlock(k === "ArrowUp" ? -1 : 1) || e.preventDefault();
+    let idx = L.starts.findIndex(u => u >= target); if (idx === -1) idx = n;
+    f.caret = idx; f.anchor = null; return handled();
+  }
+  if (k === "Enter") { e.preventDefault(); change(); const b = newBlock(); b.sahitya = blk.sahitya;
+    sec.blocks.splice(sec.blocks.indexOf(blk) + 1, 0, b); return focusBlock(sec.id, b.id, 0); }
+  if (k === "Tab") { if (!blk.sahitya || !n) return; e.preventDefault(); return openSyl(sec.id, blk.id, Math.max(0, Math.min(n - 1, f.caret - 1))); }
+  if (k === "Escape") { st.focus = null; blkEl.blur(); renderSections(); }
+});
+function moveBlock(dir) {
+  const all = []; doc.sections.forEach(s => s.blocks.forEach(b => all.push([s.id, b.id])));
+  const i = all.findIndex(x => x[1] === st.focus.bid), j = i + dir;
+  if (j < 0 || j >= all.length) return false;
+  const b = findBlk(all[j][0], all[j][1]);
+  focusBlock(all[j][0], all[j][1], dir > 0 ? 0 : b.tokens.length); return true;
+}
+secBox.addEventListener("focusin", e => {
+  const blkEl = e.target.closest(".block");
+  if (blkEl && e.target === blkEl && (!st.focus || st.focus.bid !== blkEl.dataset.bid)) {
+    const blk = findBlk(blkEl.dataset.sid, blkEl.dataset.bid);
+    st.focus = { sid: blkEl.dataset.sid, bid: blk.id, caret: blk.tokens.length, anchor: null }; renderSections();
+  }
+});
+
+// ---------- right-click menu ----------
+const ctx = $("#ctx");
+secBox.addEventListener("contextmenu", e => {
+  const tk = e.target.closest(".tk"), blkEl = e.target.closest(".block");
+  if (!tk || !blkEl) return;
+  e.preventDefault();
+  const i = +tk.dataset.i, blk = findBlk(blkEl.dataset.sid, blkEl.dataset.bid);
+  const r = st.focus && st.focus.bid === blk.id ? selRange() : null;
+  if (!r || i < r[0] || i >= r[1]) st.focus = { sid: blkEl.dataset.sid, bid: blk.id, caret: i + 1, anchor: i };
+  renderSections(); openCtx(e.clientX, e.clientY);
+});
+function openCtx(x, y) {
+  const [a, b] = selRange(); const blk = findBlk(st.focus.sid, st.focus.bid);
+  const toks = blk.tokens.slice(a, b), one = v => toks.every(t => t === toks[0] || true) && toks.length && toks.every(t => v(t) === v(toks[0])) ? v(toks[0]) : null;
+  const sp = one(t => t.sp), o = one(t => t.o), v = one(t => t.v), hl = toks.length && toks.every(t => t.hl);
+  const segBtns = (name, items, cur) => `<div class="seg">${items.map(([val, lab]) => `<button data-c="${name}" data-v="${val}" class="${String(cur) === String(val) ? "on" : ""}">${lab}</button>`).join("")}</div>`;
+  ctx.innerHTML = `
+    <div class="row"><span>Speed</span>${segBtns("sp", [[1, "×1"], [2, "×2"], [3, "×3"], [4, "×4"]], sp)}</div>
+    <div class="row"><span>Sthāyi</span>${segBtns("o", [[-1, "Mandra ̣"], [0, "Madhya"], [1, "Tāra ̇"]], o)}</div>
+    <div class="row"><span>Variant</span>${segBtns("v", [["", "none"], ["1", "1"], ["2", "2"], ["3", "3"]], v)}</div>
+    <hr>
+    <button class="item" data-c="hl">${hl ? "Remove highlight" : "Highlight (sangati difference)"}</button>
+    <button class="item" data-c="karvai">Insert karvai after</button>
+    <button class="item" data-c="copy">Copy</button>
+    <button class="item" data-c="del">Delete ${toks.length > 1 ? toks.length + " swarams" : "swaram"}</button>`;
+  ctx.style.display = "block";
+  const w = ctx.offsetWidth, h = ctx.offsetHeight;
+  ctx.style.left = Math.min(x, innerWidth - w - 8) + "px"; ctx.style.top = Math.min(y, innerHeight - h - 8) + "px";
+}
+ctx.addEventListener("mousedown", e => e.preventDefault());
+ctx.addEventListener("click", e => {
+  const btn = e.target.closest("[data-c]"); if (!btn) return;
+  const blk = findBlk(st.focus.sid, st.focus.bid), [a, b] = selRange(), toks = blk.tokens.slice(a, b), c = btn.dataset.c, v = btn.dataset.v;
+  change();
+  if (c === "sp") { toks.forEach(t => t.sp = +v); setSpeedUI(+v); st.focus.caret = b; st.focus.anchor = null; }
+  if (c === "o") toks.forEach(t => { if (NOTES.includes(t.n)) t.o = +v; });
+  if (c === "v") toks.forEach(t => { if (NOTES.includes(t.n)) t.v = v; });
+  if (c === "hl") { const on = !toks.every(t => t.hl); toks.forEach(t => t.hl = on); }
+  if (c === "karvai") { blk.tokens.splice(b, 0, tok(",", toks[toks.length - 1].sp)); st.focus.caret = b + 1; st.focus.anchor = null; }
+  if (c === "copy") clipboard = JSON.parse(JSON.stringify(toks));
+  if (c === "del") { blk.tokens.splice(a, b - a); st.focus.caret = a; st.focus.anchor = null; }
+  closeCtx(); renderSections();
+});
+function closeCtx() { ctx.style.display = "none"; }
+window.addEventListener("mousedown", e => { if (!ctx.contains(e.target)) closeCtx(); if (!$("#menu").contains(e.target) && e.target.id !== "btnMenu") $("#menu").classList.remove("open"); });
+window.addEventListener("keydown", e => { if (e.key === "Escape") closeCtx(); });
+
+// ---------- sāhityam syllables ----------
+const syl = $("#sylInput"); let sylAt = null;
+const cleanSyl = s => s.replace(/[\s\[\]{}%~\\#|]/g, "");
+function openSyl(sid, bid, i) {
+  const el = document.querySelector(`.block[data-bid="${bid}"] .syl[data-i="${i}"]`); if (!el) return;
+  const blk = findBlk(sid, bid);
+  st.focus = { sid, bid, caret: i + 1, anchor: null };
+  sylAt = { sid, bid, i };
+  el.scrollIntoView({ block: "nearest" });
+  const r = el.getBoundingClientRect();
+  syl.style.display = "block"; syl.style.left = (r.left - 3) + "px"; syl.style.top = (r.top - 3) + "px";
+  syl.style.width = Math.max(70, r.width + 30) + "px";
+  syl.value = blk.tokens[i].syl; syl.focus(); syl.select();
+}
+function commitSyl() {
+  if (!sylAt) return; const blk = findBlk(sylAt.sid, sylAt.bid); if (!blk) return;
+  const t = blk.tokens[sylAt.i], v = cleanSyl(syl.value);
+  if (t && t.syl !== v) { change("syl:" + blk.id); t.syl = v; }
+}
+function closeSyl(rerender = true) { sylAt = null; syl.style.display = "none"; if (rerender) renderSections(); }
+syl.addEventListener("keydown", e => {
+  if (!sylAt) return;
+  const blk = findBlk(sylAt.sid, sylAt.bid);
+  if (e.key === " " || e.key === "Tab") {
+    e.preventDefault(); commitSyl();
+    const dir = e.shiftKey ? -1 : 1; let j = sylAt.i + dir;
+    while (j >= 0 && j < blk.tokens.length && !NOTES.includes(blk.tokens[j].n)) j += dir;
+    const at = sylAt; closeSyl();
+    if (j >= 0 && j < blk.tokens.length) openSyl(at.sid, at.bid, j); else refocus();
+  } else if (e.key === "Enter") { e.preventDefault(); commitSyl(); closeSyl(); refocus(); }
+  else if (e.key === "Escape") { e.preventDefault(); closeSyl(); refocus(); }
+});
+syl.addEventListener("blur", () => { if (sylAt) { commitSyl(); closeSyl(); } });
+$("#center").addEventListener("scroll", () => { if (sylAt) { commitSyl(); closeSyl(); } closeCtx(); });
+
+// ---------- sāhityam header ----------
+function buildHeader() {
+  const parts = [];
+  doc.sections.forEach(sec => {
+    const lines = [];
+    sec.blocks.forEach(b => {
+      if (!b.sahitya) return;
+      let line = "";
+      b.tokens.forEach(t => { if (!t.syl) return; if (t.syl.endsWith("-")) line += t.syl.slice(0, -1); else line += t.syl + " "; });
+      line = line.trim();
+      if (line && lines[lines.length - 1] !== line) lines.push(line);
+    });
+    if (lines.length) parts.push({ section: sec.name, text: lines.join("\n") });
+  });
+  return parts;
+}
+$("#sahBox").addEventListener("click", e => {
+  const b = e.target.closest("[data-sah]"); if (!b) return;
+  change();
+  if (b.dataset.sah === "remove") doc.header = null;
+  else { const p = buildHeader(); doc.header = p.length ? p : doc.header; if (!p.length) toast("No sāhityam typed yet - add a sāhityam row to a line first."); }
+  renderSah();
+});
+$("#sahBox").addEventListener("input", e => {
+  const i = e.target.dataset.sahi; if (i == null) return;
+  change("sah:" + i); doc.header[+i].text = e.target.value; e.target.rows = Math.max(1, e.target.value.split("\n").length);
+});
+
+// =====================================================================
+// LaTeX generation
+// =====================================================================
+const escT = s => String(s).replace(/[\\&%$#_{}~^]/g, c => c === "\\" ? "\\textbackslash{}" : c === "~" ? "\\textasciitilde{}" : c === "^" ? "\\textasciicircum{}" : "\\" + c);
+function texAccents(s) {
+  const C = { "=": "\u0304", ".": "\u0307", "'": "\u0301", "`": "\u0300", "~": "\u0303", "^": "\u0302", '"': "\u0308", d: "\u0323", u: "\u0306" };
+  return String(s)
+    .replace(/\\([du])\{\\?([A-Za-z])\}/g, (m, a, ch) => ch + C[a])
+    .replace(/\\([=.'`~^"])\s*(?:\{\\?([A-Za-z])\}|([A-Za-z]))/g, (m, a, x, y) => (x || y) + C[a])
+    .normalize("NFC");
+}
+const unescT = s => texAccents(s).replace(/\\textbackslash\{\}/g, "\\").replace(/\\textasciitilde\{\}/g, "~").replace(/\\textasciicircum\{\}/g, "^").replace(/\\([&%$#_{}])/g, "$1");
+const tokStr = t => t.n === "," ? "," : t.n === "-" ? "-" : t.n + (t.v || "") + (t.o === 1 ? "'" : t.o === -1 ? "." : "");
+const WRAP = { 1: ["", ""], 2: ["[", "]"], 3: ["(", ")"], 4: ["[[", "]]"] };
+
+function cellStr(toks) {
+  if (!toks.length) return "-";
+  let out = "", i = 0;
+  while (i < toks.length) {
+    let j = i; while (j < toks.length && toks[j].sp === toks[i].sp) j++;
+    let inner = "", k = i;
+    while (k < j) {
+      let m = k; while (m < j && toks[m].hl === toks[k].hl) m++;
+      const s = toks.slice(k, m).map(tokStr).join("");
+      inner += toks[k].hl ? "<" + s + ">" : s; k = m;
+    }
+    const w = WRAP[toks[i].sp]; out += w[0] + inner + w[1]; i = j;
+  }
+  return out;
+}
+function specLine(t) { return `\\talamspec{${t.angas.join("+")}}{${t.kalai}}{${t.nadai}}`; }
+
+function toLatex(d) {
+  const L = [];
+  L.push("\\documentclass[11pt,a4paper]{article}", "\\usepackage[margin=2cm]{geometry}", "\\usepackage{carnatic}",
+    "\\carnaticfonts", "\\pagestyle{empty}", "", "\\begin{document}", "");
+  L.push(specLine(d.talam));
+  L.push(`\\kriti{${escT(d.title)}}{${escT(d.ragam)}}{${escT(d.note)}}`);
+  L.push(`  {${cleanSw(d.aro).trim()}}{${cleanSw(d.avaro).trim()}}{${escT(d.talam.name)}}{${escT(d.composer)}}`);
+  if (d.header && d.header.length) {
+    L.push("", "\\begin{sahityam}");
+    d.header.forEach(p => L.push(`\\sahityapart{${escT(p.section)}}{${p.text.split("\n").map(escT).join("\\newline ")}}`));
+    L.push("\\end{sahityam}");
+  }
+  d.sections.forEach(sec => {
+    const tal = sec.talam || d.talam;
+    L.push("", specLine(tal));
+    L.push(sec.talam ? `\\kanda[${escT(sec.talam.name)}]{${escT(sec.name)}}` : `\\kanda{${escT(sec.name)}}`);
+    sec.blocks.forEach(blk => {
+      L.push(blk.label != null && blk.label !== "" ? `\\begin{swaraline}[${escT(blk.label)}]` : "\\begin{swaraline}");
+      const Ly = layoutBlock(blk, tal);
+      const nrows = Math.ceil(Ly.total / Ly.rowU);
+      const byCell = {};
+      blk.tokens.forEach((t, i) => { const c = Math.floor(Ly.starts[i] / U); (byCell[c] = byCell[c] || []).push(t); });
+      const anySyl = blk.sahitya && blk.tokens.some(t => t.syl);
+      const usedCells = Math.ceil(Ly.total / U);
+      for (let r = 0; r < nrows; r++) {
+        const sw = [], sa = []; let c = 0;
+        tal.angas.forEach((a, ai) => {
+          for (let k = 0; k < a * tal.kalai; k++, c++) {
+            const g = r * Ly.nb + c;
+            if (g >= usedCells) continue;          // a short last line simply stops
+            const toks = byCell[g] || [];
+            sw.push(cellStr(toks));
+            sa.push(toks.length ? toks.map(t => t.syl || "_").join("~") : "_");
+          }
+          if (r * Ly.nb + c <= usedCells) sw.push(ai === tal.angas.length - 1 ? "||" : "|");
+        });
+        L.push(`\\av{${sw.join(" ")}}` + (anySyl ? `[${sa.join(" ")}]` : ""));
+      }
+      L.push("\\end{swaraline}");
+    });
+  });
+  L.push("", "\\end{document}", "");
+  return L.join("\n");
+}
+
+// =====================================================================
+// LaTeX parsing (back into the visual model)
+// =====================================================================
+function parseCell(s, sp, hl = false) {
+  const out = []; let i = 0;
+  const find = (str, from) => { const j = s.indexOf(str, from); return j === -1 ? s.length : j; };
+  while (i < s.length) {
+    const c = s[i];
+    if (s.startsWith("[[", i)) { const j = find("]]", i + 2); out.push(...parseCell(s.slice(i + 2, j), 4, hl)); i = j + 2; }
+    else if (c === "[") { const j = find("]", i + 1); out.push(...parseCell(s.slice(i + 1, j), 2, hl)); i = j + 1; }
+    else if (c === "(") { const j = find(")", i + 1); out.push(...parseCell(s.slice(i + 1, j), 3, hl)); i = j + 1; }
+    else if (c === "<") { const j = find(">", i + 1); out.push(...parseCell(s.slice(i + 1, j), sp, true)); i = j + 1; }
+    else if (NOTES.includes(c)) {
+      const t = tok(c, sp, { hl }); i++;
+      if (/[0-9]/.test(s[i] || "")) { t.v = s[i] === "0" ? "" : s[i]; i++; }
+      if (s[i] === "'") { t.o = 1; i++; } else if (s[i] === ".") { t.o = -1; i++; }
+      out.push(t);
+    }
+    else if (c === ",") { out.push(tok(",", sp, { hl })); i++; }
+    else if (c === ";") { out.push(tok(",", sp, { hl }), tok(",", sp, { hl })); i++; }
+    else if (c === "-") { out.push(tok("-", sp, { hl })); i++; }
+    else i++;
+  }
+  return out;
+}
+function splitCells(line) {
+  const res = []; let cur = "", depth = 0;
+  for (const ch of line) {
+    if ("[(<".includes(ch)) depth++; else if ("])>".includes(ch)) depth--;
+    if (/\s/.test(ch) && depth <= 0) { if (cur) res.push(cur); cur = ""; } else cur += ch;
+  }
+  if (cur) res.push(cur);
+  return res.filter(t => !/^\|+$/.test(t));
+}
+function readGroup(src, i, open, close) {   // src[i] === open; returns [content, endIndex]
+  let depth = 0, j = i;
+  for (; j < src.length; j++) {
+    if (src[j] === "\\") { j++; continue; }
+    if (src[j] === open) depth++;
+    else if (src[j] === close) { depth--; if (depth === 0) return [src.slice(i + 1, j), j + 1]; }
+  }
+  return [src.slice(i + 1), src.length];
+}
+function readArgs(src, i, spec) {
+  const args = [];
+  for (const kind of spec) {
+    let j = i; while (j < src.length && /\s/.test(src[j])) j++;
+    if (kind === "o") { if (src[j] === "[") { const [c, e] = readGroup(src, j, "[", "]"); args.push(c); i = e; } else args.push(null); }
+    else { if (src[j] === "{") { const [c, e] = readGroup(src, j, "{", "}"); args.push(c); i = e; } else { args.push(""); } }
+  }
+  return [args, i];
+}
+const CMDS = { talamspec: "mmm", talam: "m", kriti: "mmmmmmm", kanda: "om", sangati: "m", av: "mo", sahityapart: "mm", begin: "mo", end: "m" };
+function lookupTalam(name) {
+  const k = name.toLowerCase().replace(/[^a-zāīūēōṭḍṇḷṛśṣ ]/g, "");
+  for (const key of TALA_LIST) { if (pretty(key).toLowerCase() === k || key.toLowerCase() === k) return TALA_INFO[key]; }
+  const legacy = { "rupaka": [2,4], "misra chapu": [3,2,2], "khanda chapu": [2,3], "triputa": [3,2,2], "jhampa": [7,1,2], "ata": [5,5,2,2], "dhruva": [4,2,4,4], "eka": [4], "adi": [4,2,2] };
+  return legacy[k] ? { a: legacy[k] } : null;
+}
+function fromLatex(src) {
+  const d = newDoc(); const leftovers = [];
+  const b0 = src.indexOf("\\begin{document}"), b1 = src.lastIndexOf("\\end{document}");
+  let body = src.slice(b0 >= 0 ? b0 + 16 : 0, b1 >= 0 ? b1 : src.length).replace(/(^|[^\\])%.*$/gm, "$1");
+  let spec = null, sawKriti = false, sec = null, blk = null, inEnv = false;
+  const ensureSec = () => { if (!sec) { sec = { id: newId("s"), name: "Section", talam: null, blocks: [] }; d.sections.push(sec); } };
+  const re = /\\([A-Za-z]+)/g; let m, last = 0;
+  while ((m = re.exec(body))) {
+    const name = m[1];
+    if (!(name in CMDS)) continue;
+    const between = body.slice(last, m.index).trim(); if (between) leftovers.push(between);
+    const [args, end] = readArgs(body, m.index + m[0].length, CMDS[name]);
+    re.lastIndex = end; last = end;
+    if (name === "talamspec") spec = { angas: (args[0].match(/\d+/g) || [4,2,2]).map(Number), kalai: +args[1] || 1, nadai: +args[2] || 4 };
+    else if (name === "talam") { const info = lookupTalam(args[0]); d.talam.name = args[0]; if (info) d.talam.angas = info.a.slice(); }
+    else if (name === "kriti") {
+      sawKriti = true;
+      [d.title, d.ragam, d.note] = args.slice(0, 3).map(unescT);
+      d.aro = args[3].trim(); d.avaro = args[4].trim(); d.composer = unescT(args[6]);
+      d.talam.name = unescT(args[5]);
+      if (spec) Object.assign(d.talam, spec);
+      else { const info = lookupTalam(d.talam.name); if (info) { d.talam.angas = info.a.slice(); if (info.n) d.talam.nadai = info.n; } }
+      if (/^[a-z]+$/.test(d.talam.name)) { const k = TALA_LIST.find(x => x.toLowerCase() === d.talam.name); d.talam.name = k ? pretty(k) : d.talam.name[0].toUpperCase() + d.talam.name.slice(1); }
+    }
+    else if (name === "sahityapart") { d.header = d.header || []; d.header.push({ section: unescT(args[0]), text: args[1].split(/\\newline\s?/).map(s => unescT(s.trim())).join("\n") }); }
+    else if (name === "kanda") {
+      sec = { id: newId("s"), name: unescT(args[1]), talam: null, blocks: [] }; d.sections.push(sec); blk = null;
+      if (args[0] != null) sec.talam = Object.assign({ name: unescT(args[0]) }, spec || { angas: [4,2,2], kalai: 1, nadai: 4 });
+    }
+    else if (name === "begin") {
+      if (args[0] === "swaraline") { ensureSec(); blk = newBlock(); blk.label = args[1] ? unescT(args[1]) : null; sec.blocks.push(blk); inEnv = true; }
+      else if (!["document", "sahityam"].includes(args[0])) leftovers.push("\\begin{" + args[0] + "}");
+    }
+    else if (name === "end") { if (args[0] === "swaraline") { blk = null; inEnv = false; } }
+    else if (name === "sangati") { ensureSec(); blk = newBlock(); blk.label = unescT(args[0]); sec.blocks.push(blk); }
+    else if (name === "av") {
+      ensureSec(); if (!blk) { blk = newBlock(); sec.blocks.push(blk); }
+      const tal = sec.talam || d.talam, rowU = beatsOf(tal) * U;
+      // a short earlier line would shift everything after it: start a new line instead
+      const usedU = blk.tokens.reduce((a, t) => a + dur(t), 0);
+      if (usedU % rowU) { const nb = newBlock(); nb.sahitya = blk.sahitya; sec.blocks.push(nb); blk = nb; }
+      const cells = splitCells(args[0]);
+      while (cells.length && cells[cells.length - 1] === "-") cells.pop();
+      const sylCells = args[1] != null ? args[1].trim().split(/\s+/).filter(x => x && !/^\|+$/.test(x)) : null;
+      if (sylCells) blk.sahitya = true;
+      cells.forEach((c, ci) => {
+        const toks = c === "-" ? [tok("-", 1)] : parseCell(c, 1);
+        if (sylCells && sylCells[ci] != null) {
+          const parts = sylCells[ci].split("~");
+          toks.forEach((t, ti) => { const p = parts[ti]; t.syl = p && p !== "_" ? p : ""; });
+        }
+        blk.tokens.push(...toks);
+      });
+    }
+  }
+  const tail = body.slice(last).trim(); if (tail) leftovers.push(tail);
+  if (!sawKriti && !d.talam.name) d.talam.name = "Adi";
+  const unknown = leftovers.map(s => s.replace(/\\(par|medskip|bigskip|smallskip|newpage|clearpage)\b/g, "").trim()).filter(Boolean);
+  return { doc: d, unknown };
+}
+
+// =====================================================================
+// Modes, compile, preview
+// =====================================================================
+const cm = CodeMirror.fromTextArea($("#latex"), { mode: "stex", lineNumbers: true, lineWrapping: true });
+let latexBase = null;
+cm.on("change", () => { if (st.mode === "latex" && cm.getValue() !== latexBase) { dirty = true; setTitle(); scheduleCompile(); } });
+
+function setMode(m, force) {
+  if (m === st.mode && !force) return;
+  if (m === "latex") {
+    commitSyl(); closeSyl(false);
+    latexBase = toLatex(doc); cm.setValue(latexBase); cm.clearHistory();
+  } else if (st.mode === "latex" && cm.getValue() !== latexBase) {
+    const r = fromLatex(cm.getValue());
+    if (r.unknown.length && !confirm("Some of the LaTeX isn't something the visual editor understands, and will be dropped if you switch:\n\n" +
+        r.unknown.slice(0, 4).map(s => "  " + s.slice(0, 80)).join("\n") + "\n\nSwitch to Visual anyway?")) return;
+    change(); doc = r.doc; st.focus = null;
+  }
+  st.mode = m;
+  $("#main").classList.toggle("latex", m === "latex");
+  document.querySelectorAll("#mode button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+  if (m === "latex") setTimeout(() => cm.refresh(), 0); else renderAll();
+}
+document.querySelectorAll("#mode button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+const currentLatex = () => st.mode === "latex" ? cm.getValue() : toLatex(doc);
+
+let compileTimer = null, compiling = false, pendingCompile = false, lastPdf = null, zoom = null;
+function scheduleCompile() { if (!st.preview) return; clearTimeout(compileTimer); compileTimer = setTimeout(compileNow, 1300); }
+async function compileNow() {
+  clearTimeout(compileTimer);
+  if (compiling) { pendingCompile = true; return; }
+  compiling = true; setStatus(engineReady ? "Typesetting…" : "Getting the typesetter ready…", "busy");
+  try {
+    await engineInit();
+    setStatus("Typesetting…", "busy");
+    const t0 = performance.now();
+    const r = await SwEngine.compile(currentLatex());
+    const iss = r.issues || [];
+    $("#issues").innerHTML = iss.filter(i => i.kind === "error").map(i => `<div class="issue">${escH(i.msg)}${i.line ? " (LaTeX line " + i.line + ")" : ""}</div>`).join("") +
+      (st.mode === "latex" ? iss.filter(i => i.kind === "beats").map(i => `<div class="issue beats">Line ${i.line}: ${escH(i.msg)}</div>`).join("") : "");
+    if (r.pdf) { lastPdf = r.pdf; if (st.preview) await renderPdf(r.pdf); }
+    const nErr = iss.filter(i => i.kind === "error").length;
+    setStatus(nErr ? `${nErr} LaTeX error${nErr > 1 ? "s" : ""}` : `Typeset · ${((performance.now() - t0) / 1000).toFixed(1)}s`, nErr ? "err" : "ok");
+  } catch (e) { console.error(e); setStatus("Typesetter failed - reload the page", "err"); }
+  compiling = false;
+  if (pendingCompile) { pendingCompile = false; compileNow(); }
+}
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+// The typesetter (LuaLaTeX in WebAssembly) loads in the background; first time ~125 MB, then cached.
+let engineReady = false, enginePromise = null;
+function engineInit() {
+  if (!enginePromise) {
+    enginePromise = SwEngine.init(pct => { if (!engineReady && compiling) setStatus(`Downloading the typesetter… ${pct}%`, "busy"); })
+      .then(() => { engineReady = true; if (!compiling) setStatus("Ready", ""); })
+      .catch(e => { enginePromise = null; throw e; });
+  }
+  return enginePromise;
+}
+async function renderPdf(bytesIn) {
+  const bytes = bytesIn.slice(); // pdf.js takes ownership of the buffer it is given
+  const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+  const pages = $("#pages"), keep = pages.scrollTop, frag = document.createDocumentFragment();
+  const avail = pages.clientWidth - 32, dpr = window.devicePixelRatio || 1;
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i), base = page.getViewport({ scale: 1 });
+    const scale = zoom || Math.max(0.3, avail / base.width), vp = page.getViewport({ scale: scale * dpr });
+    const cv = document.createElement("canvas"); cv.width = vp.width; cv.height = vp.height;
+    cv.style.width = vp.width / dpr + "px"; cv.style.height = vp.height / dpr + "px";
+    await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise; frag.appendChild(cv);
+  }
+  pages.innerHTML = ""; pages.appendChild(frag); pages.scrollTop = keep;
+  $("#pageInfo").textContent = pdf.numPages + (pdf.numPages > 1 ? " pages" : " page");
+  $("#zoomLbl").textContent = zoom ? Math.round(zoom * 100) + "%" : "Fit";
+}
+const fitScale = () => ($("#pages").clientWidth - 32) / 595;
+$("#zoomIn").onclick = () => { zoom = Math.min(4, (zoom || fitScale()) * 1.2); lastPdf && renderPdf(lastPdf); };
+$("#zoomOut").onclick = () => { zoom = Math.max(0.3, (zoom || fitScale()) / 1.2); lastPdf && renderPdf(lastPdf); };
+$("#zoomLbl").onclick = () => { zoom = null; lastPdf && renderPdf(lastPdf); };
+function setPreview(on) {
+  st.preview = on; $("#main").classList.toggle("preview", on);
+  $("#btnPreview").classList.toggle("primary", on);
+  try { localStorage.setItem("swaralipi.preview", on ? "1" : "0"); } catch (e) {}
+  if (on) compileNow(); setTimeout(() => cm.refresh(), 0);
+}
+$("#btnPreview").onclick = () => setPreview(!st.preview);
+$("#btnClosePrev").onclick = () => setPreview(false);
+
+// =====================================================================
+// Files
+// =====================================================================
+// Test version: notations live in this browser (localStorage), keyed by file name.
+// Download / Open .tex move them between computers. Drive saving comes with KeesApp.
+const STORE_KEY = "swaralipi.docs";
+let memStore = {};
+function storeAll() { try { return JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch (e) { return memStore; } }
+function storeWrite(all) { memStore = all; try { localStorage.setItem(STORE_KEY, JSON.stringify(all)); return true; } catch (e) { return false; } }
+function storePut(name, content) { const all = storeAll(); all[name] = { content, saved: new Date().toISOString() }; return storeWrite(all); }
+function storeDel(name) { const all = storeAll(); delete all[name]; storeWrite(all); }
+async function loadFiles(select) {
+  const files = Object.keys(storeAll()).sort((a, b) => a.localeCompare(b));
+  const sel = $("#file"); sel.innerHTML = `<option value="">${currentName ? "" : "(unsaved)"}</option>`;
+  files.forEach(f => sel.add(new Option(f.replace(/\.tex$/, ""), f)));
+  if (select) sel.value = select;
+  return files;
+}
+async function openFile(name, contentIn) {
+  if (dirty && !confirm("Discard unsaved changes?")) { $("#file").value = currentName || ""; return; }
+  const r = { content: contentIn != null ? contentIn : (storeAll()[name] || {}).content || "" };
+  currentName = name; try { localStorage.setItem("swaralipi.last", name); } catch (e) {}
+  const p = fromLatex(r.content);
+  hist = []; fut = []; st.focus = null;
+  if (p.unknown.length) {
+    doc = p.doc; st.mode = "visual"; setMode("latex", true); cm.setValue(r.content); latexBase = null;
+    toast("This file has LaTeX the visual editor doesn't know, so it opened in LaTeX mode.");
+  } else { doc = p.doc; if (st.mode === "latex") setMode("visual", true); else renderAll(); }
+  dirty = false; setTitle(); scheduleCompile();
+}
+const slug = s => (s || "untitled").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "untitled";
+async function save() {
+  commitSyl();
+  let name = currentName;
+  if (!name) {
+    name = prompt("Save as:", slug(doc.title) + ".tex"); if (!name) return;
+    if (!name.endsWith(".tex")) name += ".tex";
+  }
+  if (name !== currentName && storeAll()[name] && !confirm(`"${name.replace(/\.tex$/, "")}" already exists in this browser. Replace it?`)) return;
+  if (!storePut(name, currentLatex())) { setStatus("Not saved", "err"); return alert("The browser would not store this notation (storage full or blocked). Use ⋯ → Download LaTeX to keep a copy."); }
+  currentName = name; dirty = false; setTitle(); await loadFiles(name);
+  try { localStorage.setItem("swaralipi.last", name); } catch (e) {}
+  if (st.mode === "latex") latexBase = cm.getValue();
+  setStatus("Saved in this browser", "ok");
+}
+function openLocalFile() {
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".tex,text/plain";
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    const text = await f.text(); let name = f.name.endsWith(".tex") ? f.name : f.name + ".tex";
+    if (storeAll()[name] && !confirm(`"${name.replace(/\.tex$/, "")}" is already in this browser. Replace it with the file?`)) return;
+    storePut(name, text); await loadFiles(name); dirty = false; openFile(name, text);
+  };
+  inp.click();
+}
+$("#file").onchange = e => e.target.value && openFile(e.target.value);
+$("#btnSave").onclick = save;
+$("#btnNew").onclick = () => {
+  if (dirty && !confirm("Discard unsaved changes?")) return;
+  doc = newDoc(); currentName = null; hist = []; fut = []; st.focus = null; dirty = false;
+  if (st.mode === "latex") setMode("visual", true); else renderAll();
+  loadFiles(); setTitle(); $("#fTitle").focus();
+};
+$("#btnUndo").onclick = undo; $("#btnRedo").onclick = redo;
+document.querySelectorAll("#spd button").forEach(b => b.onclick = () => {
+  const sp = +b.dataset.sp; setSpeedUI(sp);
+  if (st.focus) { const r = selRange(); if (r) { change(); const blk = findBlk(st.focus.sid, st.focus.bid);
+    for (let i = r[0]; i < r[1]; i++) blk.tokens[i].sp = sp; st.focus.caret = r[1]; st.focus.anchor = null; } renderSections(); }
+});
+$("#btnMenu").onclick = () => $("#menu").classList.toggle("open");
+$("#menu").addEventListener("click", e => {
+  const m = e.target.dataset.m; if (!m) return; $("#menu").classList.remove("open");
+  if (m === "help") $("#help").showModal();
+  if (m === "sah") {
+    if (st.mode === "latex") setMode("visual");
+    const p = buildHeader();
+    if (!p.length) return toast("No sāhityam typed yet - add a sāhityam row to a line first.");
+    change(); doc.header = p; renderSah(); $("#sahBox").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  if (m === "pdf") downloadPdf();
+  if (m === "tex") { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([currentLatex()], { type: "text/plain" }));
+    a.download = (currentName || slug(doc.title) + ".tex"); a.click(); }
+  if (m === "open") openLocalFile();
+  if (m === "del") {
+    if (!currentName) return toast("This notation hasn't been saved in the browser.");
+    if (!confirm(`Delete "${currentName.replace(/\.tex$/, "")}" from this browser? Download the .tex first if you want to keep it.`)) return;
+    storeDel(currentName); try { localStorage.removeItem("swaralipi.last"); } catch (e) {}
+    doc = newDoc(); currentName = null; hist = []; fut = []; st.focus = null; dirty = false;
+    if (st.mode === "latex") setMode("visual", true); else renderAll();
+    loadFiles(); setTitle(); toast("Deleted.");
+  }
+});
+async function downloadPdf() {
+  setStatus(engineReady ? "Typesetting…" : "Getting the typesetter ready…", "busy");
+  let r;
+  try { await engineInit(); setStatus("Typesetting…", "busy"); r = await SwEngine.compile(currentLatex()); }
+  catch (e) { console.error(e); return setStatus("Typesetter failed - reload the page", "err"); }
+  if (!r.pdf) return setStatus("PDF failed - see Preview for the errors", "err");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([r.pdf], { type: "application/pdf" }));
+  a.download = (currentName || slug(doc.title) + ".tex").replace(/\.tex$/, ".pdf"); a.click(); setStatus("PDF ready", "ok");
+}
+window.addEventListener("keydown", e => {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key === "s") { e.preventDefault(); save(); }
+  const inField = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName) || document.activeElement.closest(".CodeMirror");
+  if (mod && e.key.toLowerCase() === "z" && !inField && !document.activeElement.classList.contains("block")) { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+});
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// =====================================================================
+// Start
+// =====================================================================
+(async () => {
+  try {
+    const csv = async k => { try { return (await (await fetch(`data/${k}.csv`)).text()).split(/\r?\n/).slice(1).map(s => s.trim()).filter(Boolean); } catch (e) { return []; } };
+    const v = { ragas: await csv("ragas"), talas: await csv("talas"), composers: await csv("composers") };
+    $("#dlRagas").innerHTML = v.ragas.map(r => `<option value="${escH(pretty(r))}">`).join("");
+    $("#dlComposers").innerHTML = v.composers.map(r => `<option value="${escH(pretty(r))}">`).join("");
+    if (v.talas.length) { TALA_LIST = v.talas.filter(t => TALA_INFO[t]).concat(v.talas.filter(t => !TALA_INFO[t])); }
+  } catch (e) {}
+  let pv = false; try { pv = localStorage.getItem("swaralipi.preview") === "1"; } catch (e) {}
+  // First visit: put the two examples in the list
+  let seeded = false; try { seeded = localStorage.getItem("swaralipi.seeded") === "1"; } catch (e) {}
+  if (!seeded) {
+    for (const f of ["sarali-varisai.tex", "feature-demo.tex"]) {
+      try { if (!storeAll()[f]) storePut(f, await (await fetch("examples/" + f)).text()); } catch (e) {}
+    }
+    try { localStorage.setItem("swaralipi.seeded", "1"); } catch (e) {}
+  }
+  const files = await loadFiles();
+  // Start fetching the typesetter in the background so the first preview is quicker
+  setTimeout(() => engineInit().catch(() => {}), 1500);
+  let last = null; try { last = localStorage.getItem("swaralipi.last"); } catch (e) {}
+  renderAll(); setTitle();
+  if (pv) setPreview(true);
+  if (last && files.includes(last)) { $("#file").value = last; openFile(last); }
+})();
+</script>
+</body>
+</html>

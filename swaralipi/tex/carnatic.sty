@@ -1,0 +1,117 @@
+% carnatic.sty -- Carnatic music notation for LuaLaTeX
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{carnatic}[2026/10/17 v0.2 Carnatic notation]
+
+\ifdefined\directlua\else\PackageError{carnatic}{Please compile with LuaLaTeX}{}\fi
+\RequirePackage{array,xcolor,graphicx}
+\directlua{dofile(kpse.find_file("carnatic.lua") or "carnatic.lua")}
+
+% ---- appearance -------------------------------------------------------
+\definecolor{swdiffcolor}{HTML}{B3261E}
+\definecolor{swwarncolor}{HTML}{D35400}
+\definecolor{swrulecolor}{HTML}{555555}
+\newcommand\swfont{\normalfont}
+\newcommand\swsahityafont{\small\itshape\color{black!70}}
+
+% ---- swaras -----------------------------------------------------------
+\newcommand\swdot{\scalebox{0.55}{$\bullet$}}
+\newcommand\swmadhya[1]{#1}
+% dot above (tara sthayi)
+\newcommand\swtara[1]{\leavevmode\vbox{\offinterlineskip
+  \halign{\hfil##\hfil\cr\swdot\cr\noalign{\kern1.1pt}#1\cr}}}
+% dot below (mandra sthayi)
+\newcommand\swmandra[1]{\leavevmode\vtop{\offinterlineskip
+  \halign{\hfil##\hfil\cr#1\cr\noalign{\kern1.8pt}\swdot\cr}}}
+% variant subscript (anya swaram etc.)
+\newcommand\swvar[1]{\textsubscript{\scriptsize#1}}
+\newcommand\karvai{\,,\,}
+
+% speed (kalam) over-bars: x2 single, x3 dash-dot, x4 double
+\newlength\swbarthick \setlength\swbarthick{.45pt}
+\newcommand\kalaii[1]{\leavevmode\vbox{\offinterlineskip\hrule height\swbarthick
+  \kern1.6pt\hbox{#1}}}
+\newcommand\kalaiiii[1]{\leavevmode\vbox{\offinterlineskip\hrule height\swbarthick
+  \kern1.2pt\hrule height\swbarthick\kern1.6pt\hbox{#1}}}
+\newcommand\kalaiii[1]{\leavevmode\begingroup\setbox0\hbox{#1}%
+  \vbox{\offinterlineskip\hbox to\wd0{\xleaders\hbox{\vrule width 2.4pt height\swbarthick depth 0pt
+      \kern.9pt\vrule width .7pt height\swbarthick depth 0pt\kern.9pt}\hfill}%
+    \kern1.6pt\box0}\endgroup}
+% sangati differences
+\newcommand\swdiff[1]{\leavevmode{\color{swdiffcolor}\bfseries#1}}
+
+% ---- rows ---------------------------------------------------------------
+\newlength\swdivwidth \setlength\swdivwidth{0.9em}
+\newlength\swcellwidth
+\newcolumntype{P}{>{\raggedright\arraybackslash}p{\swcellwidth}}
+\newcolumntype{D}{@{}>{\centering\arraybackslash}p{\swdivwidth}@{}}
+\newcommand\swdiv{\leavevmode{\color{swrulecolor}|}}
+\newcommand\swdivend{\leavevmode{\color{swrulecolor}||}}
+\newcommand\swsahityarow{\leavevmode\swsahityafont}
+\newenvironment{carnaticrow}[3]{%
+  \setlength\swcellwidth{\dimexpr(\linewidth-#3\swdivwidth)/#1-2\tabcolsep\relax}%
+  \renewcommand\arraystretch{1.5}\swfont
+  \begin{tabular}{@{}#2@{}}}{\end{tabular}}
+\newcommand\swbeatwarning[2]{\par\noindent\hfill
+  {\footnotesize\color{swwarncolor}\textsf{$\triangle$ this line has #1 of #2 beats}}\par}
+
+% ---- talam ---------------------------------------------------------------
+\newcommand\talam[1]{\directlua{carnatic.settala("\luaescapestring{#1}")}}
+% \talamspec{4+2+2}{kalai}{nadai}
+\newcommand\talamspec[3]{\directlua{carnatic.setspec("\luaescapestring{#1}",
+  "\luaescapestring{#2}", "\luaescapestring{#3}")}}
+\newcommand\talamname{\directlua{carnatic.talaname()}}
+\newcommand\talamstructure{\directlua{carnatic.talastructure()}}
+
+% ---- notation ------------------------------------------------------------
+\newcommand\sw[1]{\directlua{carnatic.inline("\luaescapestring{\detokenize{#1}}")}}
+% \av{swaras}[sahitya] -- one avartanam. The source line is recorded before
+% the optional argument is looked for (which may read onto the next line).
+\newcommand\av{\directlua{carnatic.srcline = tex.inputlineno}\carnatic@av}
+\NewDocumentCommand\carnatic@av{m o}{\directlua{carnatic.avartanam(
+  "\luaescapestring{\detokenize{#1}}",
+  "\IfValueT{#2}{\luaescapestring{\detokenize{#2}}}")}\vspace{0.35em}}
+
+% House fonts (needs fontspec): \carnaticfonts
+\newcommand\carnaticfonts{%
+  \RequirePackage{fontspec}%
+  \setmainfont{texgyrepagella}[Extension=.otf,UprightFont=*-regular,
+    BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]%
+  \setsansfont{texgyreheros}[Extension=.otf,UprightFont=*-regular,
+    BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]}
+
+% ---- structure -------------------------------------------------------------
+% \kanda[talam shown when a section has its own talam]{Pallavi}
+\NewDocumentCommand\kanda{o m}{\par\vspace{1.1em}\noindent
+  {\sffamily\bfseries\large #2}%
+  \IfValueT{#1}{\quad{\normalfont\small\color{black!60}#1: \talamstructure}}%
+  \par\vspace{0.3em}}
+\newcommand\sangati[1]{\par\vspace{0.5em}\noindent{\sffamily\footnotesize\color{black!60}#1}\par\vspace{0.1em}}
+% one swaram line (a sangati, a passage...), optionally labelled
+\newenvironment{swaraline}[1][]{\par\vspace{0.4em}%
+  \if\relax\detokenize{#1}\relax\else\sangati{#1}\fi}{\par}
+
+% sahityam header: \begin{sahityam} \sahityapart{Pallavi}{line\newline line} \end{sahityam}
+\newenvironment{sahityam}{\par\vspace{0.5em}\noindent
+  {\sffamily\footnotesize\color{black!60}S\=AHITYAM}\par\vspace{0.3em}}%
+  {\par\vspace{0.4em}\noindent\rule{\linewidth}{0.4pt}\par}
+\newcommand\sahityapart[2]{\par\noindent
+  \begin{tabular}{@{}p{3.1cm}@{}p{\dimexpr\linewidth-3.1cm\relax}@{}}
+    \textsf{\small #1} & \itshape #2
+  \end{tabular}\par\vspace{0.35em}}
+
+% \kriti{title}{ragam}{mela/janya note}{arohanam}{avarohanam}{talam}{composer}
+\newcommand\kriti[7]{%
+  \talam{#6}%
+  \begin{center}
+    {\sffamily\bfseries\LARGE #1}\par\vspace{0.6em}
+    {\large R\=agam: #2 \quad$\cdot$\quad T\=alam: \talamname
+      \if\relax\detokenize{#7}\relax\else\quad$\cdot$\quad #7\fi}\par\vspace{0.3em}
+    {\small\color{black!65}\if\relax\detokenize{#3}\relax\else #3 \quad|\quad\fi \talamstructure}\par\vspace{0.6em}
+    \if\relax\detokenize{#4#5}\relax\else
+    \begin{tabular}{@{}r@{\quad}l@{}}
+      \textsf{\small \=Ar\=ohanam} & \sw{#4}\\[2pt]
+      \textsf{\small Avar\=ohanam} & \sw{#5}
+    \end{tabular}\fi
+  \end{center}
+  \vspace{0.2em}\noindent\rule{\linewidth}{0.4pt}\par}
+\endinput
