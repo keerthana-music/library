@@ -48,4 +48,16 @@ ok(w.__elev.length===1 && w.__elev[0].prompt==='' && w.__elev[0].login_hint==='a
 
 w=await page(false); w.eval('authSignIn()'); w.__err({type:'popup_closed'});
 ok(!btn().disabled && btn().textContent==='Sign in with Google','closing the Google popup restores the button');
+// 2026-11-27: Drive box unticked on Google's consent screen -> refuse plainly, re-ask with consent
+w=await page(false); w.eval('authSignIn()');
+w.__cb({access_token:'t1',scope:'openid email profile'});
+await new Promise(r=>setTimeout(r,120));
+ok(w.eval('AS.token')===null && !btn().disabled,'no Drive grant: not signed in, button restored');
+ok(w.document.getElementById('landMsg').textContent.includes('left unticked'),'no Drive grant: landing explains the unticked Drive box');
+w.eval('authSignIn()');
+ok(w.__req.length===2 && w.__req[1].prompt==='consent','next Sign in forces Google\'s consent screen');
+w.__cb({access_token:'t2',scope:'openid email profile https://www.googleapis.com/auth/drive.file'});
+await new Promise(r=>setTimeout(r,120));
+ok(w.eval('AS.email')==='akka@gmail.com' && w.eval('_driveMissing')===false,'ticking Drive the second time signs in normally');
+
 if(fails) process.exitCode=1; else console.log('ALL SIGN-IN TESTS PASSED');
